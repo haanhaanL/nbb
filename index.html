@@ -4,38 +4,64 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>QQ音乐 Star Power 数据看板</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root {
     --c1: #00fe9a;
     --c2: #f027f2;
-    --bg: #0e0f13;
-    --card: #171922;
-    --line: #262a36;
-    --text: #e8eaf0;
-    --muted: #8a90a2;
+    --bg: #0b0c10;
+    --card: #151720;
+    --line: #232633;
+    --text: #eef0f6;
+    --muted: #8b91a3;
   }
 
   * { box-sizing: border-box; }
 
   body {
     margin: 0;
-    padding: 2rem;
+    padding: 2rem 1.2rem 3rem;
     font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-    background: var(--bg);
+    background:
+      radial-gradient(1200px 500px at 15% -10%, rgba(0,254,154,.10), transparent 60%),
+      radial-gradient(1000px 500px at 90% 0%, rgba(240,39,242,.12), transparent 60%),
+      var(--bg);
     color: var(--text);
     min-height: 100vh;
   }
 
-  h1 {
-    font-size: 1.3rem;
-    margin: 0 0 1.5rem;
+  .hero {
+    max-width: 1400px;
+    margin: 0 auto 1.8rem;
     text-align: center;
-    background: linear-gradient(90deg, var(--c1), var(--c2));
+  }
+
+  .vol {
+    display: inline-block;
+    font-size: .75rem;
+    letter-spacing: 3px;
+    color: var(--c1);
+    border: 1px solid rgba(0,254,154,.35);
+    border-radius: 999px;
+    padding: 3px 12px;
+    margin-bottom: .7rem;
+  }
+
+  .hero h1 {
+    margin: 0;
+    font-size: 1.55rem;
+    font-weight: 800;
+    letter-spacing: .5px;
+    background: linear-gradient(90deg, var(--c1), #7ef9ff 45%, var(--c2));
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    font-weight: 700;
-    letter-spacing: .5px;
+  }
+
+  .hero p {
+    margin: .5rem 0 0;
+    color: var(--muted);
+    font-size: .82rem;
   }
 
   .grid {
@@ -47,19 +73,30 @@
   }
 
   .card {
-    background: var(--card);
+    background: linear-gradient(180deg, rgba(255,255,255,.03), transparent 40%), var(--card);
     border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 1rem 1.1rem 1.2rem;
+    border-radius: 16px;
+    padding: 1.1rem 1.1rem 1.3rem;
     overflow: hidden;
+    position: relative;
+  }
+
+  .card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+    opacity: .8;
   }
 
   .card h2 {
     font-size: 1rem;
-    margin: 0 0 .9rem;
+    margin: 0 0 1rem;
     text-align: center;
+    font-weight: 700;
+    letter-spacing: .5px;
     color: var(--c1);
-    font-weight: 600;
   }
 
   .card.target h2 { color: var(--c2); }
@@ -70,7 +107,7 @@
   }
 
   th, td {
-    padding: 9px 8px;
+    padding: 10px 8px;
     text-align: center;
     font-size: .88rem;
     border-bottom: 1px solid var(--line);
@@ -80,46 +117,101 @@
   th {
     color: var(--muted);
     font-weight: 600;
-    font-size: .8rem;
-    letter-spacing: .3px;
+    font-size: .78rem;
+    letter-spacing: .5px;
   }
 
   tr:last-child td { border-bottom: none; }
+  tbody tr { transition: background .15s; }
+  tbody tr:hover { background: rgba(255,255,255,.035); }
 
-  tbody tr:hover { background: rgba(255,255,255,.03); }
-
-  .pos { color: var(--c1); }
-  .neg { color: var(--c2); }
-  .empty { color: var(--muted); }
-
-  .loading, .no-data {
-    color: var(--muted);
-    font-size: .88rem;
+  td.rank {
+    font-weight: 800;
+    font-size: 1.05rem;
+    color: var(--text);
   }
 
-  /* 移动端：上下堆叠，表格允许横向滚动 */
+  td.rank.top {
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-size: 1.2rem;
+  }
+
+  .pos { color: var(--c1); font-weight: 600; }
+  .neg { color: var(--c2); font-weight: 600; }
+  .empty { color: var(--muted); }
+  .no-data { color: var(--muted); font-size: .88rem; }
+
+  /* ===== 图表区域 ===== */
+  .charts {
+    max-width: 1400px;
+    margin: 1.5rem auto 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+
+  .chart-card {
+    background: linear-gradient(180deg, rgba(255,255,255,.03), transparent 40%), var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 1rem 1rem 1.2rem;
+    position: relative;
+  }
+
+  .chart-card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+    opacity: .8;
+  }
+
+  .chart-card h3 {
+    font-size: .95rem;
+    margin: 0 0 .8rem;
+    text-align: center;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .chart-box {
+    position: relative;
+    height: 280px;
+  }
+
   @media (max-width: 860px) {
-    body { padding: 1rem; }
-    .grid { grid-template-columns: 1fr; gap: 1rem; }
-    .card { padding: .8rem .6rem 1rem; }
-    th, td { padding: 7px 6px; font-size: .8rem; }
+    body { padding: 1.2rem .8rem 2rem; }
+    .grid, .charts { grid-template-columns: 1fr; gap: 1rem; }
+    .card, .chart-card { padding: .9rem .6rem 1.1rem; }
+    .hero h1 { font-size: 1.2rem; }
+    th, td { padding: 8px 6px; font-size: .8rem; }
+    td.rank { font-size: .95rem; }
+    .chart-box { height: 240px; }
   }
 </style>
 </head>
 <body>
 
-<h1>QQ音乐 Star Power 数据看板</h1>
+<div class="hero">
+  <div class="vol">STAR POWER · VOL.15</div>
+  <h1>Billboard China Star Power 数据看板</h1>
+  <p>月度评选 · 实时 Power 指数追踪</p>
+</div>
 
 <div class="grid">
   <div class="card target">
-    <h2>特定歌曲 · 最近 10 条</h2>
+    <h2 id="targetTitle">特定歌曲 · 最近 10 条</h2>
     <div style="overflow-x:auto;">
       <table id="targetTable">
         <thead>
           <tr><th>时间</th><th>排名</th><th>Power</th><th>涨幅</th></tr>
         </thead>
         <tbody>
-          <tr><td colspan="4" class="loading">加载中…</td></tr>
+          <tr><td colspan="4" class="no-data">加载中…</td></tr>
         </tbody>
       </table>
     </div>
@@ -133,14 +225,26 @@
           <tr><th>排名</th><th>歌名 - 歌手</th><th>Power</th><th>涨幅</th></tr>
         </thead>
         <tbody>
-          <tr><td colspan="4" class="loading">加载中…</td></tr>
+          <tr><td colspan="4" class="no-data">加载中…</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 </div>
 
+<div class="charts">
+  <div class="chart-card">
+    <h3>特定歌曲 · 涨幅曲线（按小时）</h3>
+    <div class="chart-box"><canvas id="targetChart"></canvas></div>
+  </div>
+  <div class="chart-card">
+    <h3>前十 · 涨幅曲线（按小时）</h3>
+    <div class="chart-box"><canvas id="top10Chart"></canvas></div>
+  </div>
+</div>
+
 <script>
+// ================= CSV 解析 =================
 function parseCSV(text) {
   const rows = [];
   let row = [], field = '', inQuotes = false;
@@ -181,24 +285,50 @@ function fmtGrowth(v) {
   return '0';
 }
 
+function rankCell(rank) {
+  const n = Number(rank);
+  const cls = n >= 1 && n <= 3 ? 'rank top' : 'rank';
+  return `<td class="${cls}">${rank || ''}</td>`;
+}
+
 async function loadCSV(path) {
   const resp = await fetch(path, { cache: 'no-store' });
   if (!resp.ok) throw new Error(`${path} 加载失败 (${resp.status})`);
   return csvToObjects(parseCSV(await resp.text()));
 }
 
+// ================= Chart.js 全局样式 =================
+Chart.defaults.color = '#8b91a3';
+Chart.defaults.borderColor = 'rgba(255,255,255,.06)';
+Chart.defaults.font.family = '-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+
+function makeGradient(ctx, hexTop, hexBottom, height) {
+  const g = ctx.createLinearGradient(0, 0, 0, height);
+  g.addColorStop(0, hexTop);
+  g.addColorStop(1, hexBottom);
+  return g;
+}
+
+// ================= 渲染 =================
 async function render() {
-  // 特定歌曲：最近 10 条，最新在上
+  let targetRows = [], topRows = [];
+
+  // 特定歌曲表格
   try {
-    const rows = await loadCSV('target_song.csv');
+    targetRows = await loadCSV('target_song.csv');
     const tbody = document.querySelector('#targetTable tbody');
-    if (!rows.length) {
+    if (!targetRows.length) {
       tbody.innerHTML = '<tr><td colspan="4" class="no-data">暂无数据</td></tr>';
     } else {
-      tbody.innerHTML = rows.slice(-10).reverse().map(r => `
+      // 用最后一条记录的歌名更新卡片标题
+      const lastName = targetRows[targetRows.length - 1]['歌曲名'];
+      if (lastName && lastName !== '未查询到') {
+        document.getElementById('targetTitle').textContent = `${lastName} · 最近 10 条`;
+      }
+      tbody.innerHTML = targetRows.slice(-10).reverse().map(r => `
         <tr>
           <td>${r['时间'] || ''}</td>
-          <td>${r['排名'] || ''}</td>
+          ${rankCell(r['排名'])}
           <td>${r['Power指数'] || ''}</td>
           <td>${fmtGrowth(r['涨幅'])}</td>
         </tr>`).join('');
@@ -208,19 +338,19 @@ async function render() {
       `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
   }
 
-  // 前十：最后一个时间戳的快照
+  // 前十表格
   try {
-    const rows = await loadCSV('rank_top10.csv');
+    topRows = await loadCSV('rank_top10.csv');
     const tbody = document.querySelector('#top10Table tbody');
-    if (!rows.length) {
+    if (!topRows.length) {
       tbody.innerHTML = '<tr><td colspan="4" class="no-data">暂无数据</td></tr>';
     } else {
-      const lastTime = rows[rows.length - 1]['时间'];
-      const latest = rows.filter(r => r['时间'] === lastTime)
-                         .sort((a, b) => Number(a['排名']) - Number(b['排名']));
+      const lastTime = topRows[topRows.length - 1]['时间'];
+      const latest = topRows.filter(r => r['时间'] === lastTime)
+                            .sort((a, b) => Number(a['排名']) - Number(b['排名']));
       tbody.innerHTML = latest.map(r => `
         <tr>
-          <td>${r['排名'] || ''}</td>
+          ${rankCell(r['排名'])}
           <td>${r['歌曲名'] || ''} - ${r['歌手'] || ''}</td>
           <td>${r['Power指数'] || ''}</td>
           <td>${fmtGrowth(r['涨幅'])}</td>
@@ -230,6 +360,121 @@ async function render() {
     document.querySelector('#top10Table tbody').innerHTML =
       `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
   }
+
+  // ===== 特定歌曲涨幅曲线 =====
+  renderTargetChart(targetRows);
+  // ===== 前十涨幅曲线 =====
+  renderTop10Chart(topRows);
+}
+
+// 特定歌曲：每个时间点一行，直接取涨幅
+function renderTargetChart(rows) {
+  const canvas = document.getElementById('targetChart');
+  if (!canvas || !rows.length) return;
+
+  const data = rows
+    .filter(r => r['涨幅'] !== '' && !isNaN(Number(r['涨幅'])))
+    .map(r => ({ t: r['时间'], v: Number(r['涨幅']) }));
+
+  const ctx = canvas.getContext('2d');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.t.slice(5, 16)), // MM-DD HH:MM
+      datasets: [{
+        label: '涨幅',
+        data: data.map(d => d.v),
+        borderColor: '#f027f2',
+        backgroundColor: makeGradient(ctx, 'rgba(240,39,242,.35)', 'rgba(240,39,242,0)', 280),
+        fill: true,
+        tension: .35,
+        pointRadius: 3,
+        pointBackgroundColor: '#f027f2',
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (c) => `涨幅: ${c.parsed.y > 0 ? '+' : ''}${c.parsed.y}`
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { maxRotation: 45, minRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+        y: { beginAtZero: false, grid: { color: 'rgba(255,255,255,.06)' } }
+      }
+    }
+  });
+}
+
+// 前十：每个时间点，对当时前十的涨幅求和
+function renderTop10Chart(rows) {
+  const canvas = document.getElementById('top10Chart');
+  if (!canvas || !rows.length) return;
+
+  // 按时间分组
+  const byTime = new Map();
+  rows.forEach(r => {
+    const t = r['时间'];
+    if (!byTime.has(t)) byTime.set(t, []);
+    byTime.get(t).push(r);
+  });
+
+  const labels = [];
+  const values = [];
+  for (const [t, list] of byTime) {
+    const top = list.filter(r => Number(r['排名']) >= 1 && Number(r['排名']) <= 10);
+    if (!top.length) continue;
+    let sum = 0, hasValue = false;
+    top.forEach(r => {
+      const v = r['涨幅'];
+      if (v !== '' && !isNaN(Number(v))) { sum += Number(v); hasValue = true; }
+    });
+    if (hasValue) {
+      labels.push(t.slice(5, 16));
+      values.push(sum);
+    }
+  }
+
+  const ctx = canvas.getContext('2d');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: '前十涨幅合计',
+        data: values,
+        borderColor: '#00fe9a',
+        backgroundColor: makeGradient(ctx, 'rgba(0,254,154,.35)', 'rgba(0,254,154,0)', 280),
+        fill: true,
+        tension: .35,
+        pointRadius: 3,
+        pointBackgroundColor: '#00fe9a',
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (c) => `合计涨幅: ${c.parsed.y > 0 ? '+' : ''}${c.parsed.y}`
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { maxRotation: 45, minRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+        y: { beginAtZero: false, grid: { color: 'rgba(255,255,255,.06)' } }
+      }
+    }
+  });
 }
 
 render();
