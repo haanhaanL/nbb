@@ -173,8 +173,6 @@
     text-align: center;
     font-weight: 600;
     padding-bottom: 4px;
-    margin-bottom: 4px;
-    border-bottom: 1px solid #feb9ff33;
   }
   .chart-tooltip table {
     width: 100%;
@@ -182,13 +180,15 @@
   }
   .chart-tooltip th,
   .chart-tooltip td {
-    padding: 2px 4px;
+    padding: 3px 4px;
     font-size: 12px;
     border: none;
   }
+  /* 悬浮表头：浅灰、不加粗，下方有分割线 */
   .chart-tooltip th {
-    color: #7a7f8e;
-    font-weight: 600;
+    color: #9aa0ae;
+    font-weight: 400;
+    border-bottom: 1px solid #feb9ff33;
   }
   .chart-tooltip .tt-val { color: var(--c2); font-weight: 600; text-align: right; }
   .chart-tooltip .tt-date { text-align: center; }
@@ -210,7 +210,7 @@
 <div class="hero">
   <div class="vol">STAR POWER · VOL.15</div>
   <h1>Billboard China Star Power 数据看板</h1>
-  <p>月度评选 · 实时 Power 指数追踪</p>
+  <p id="latestTime">最新数据时间：—</p>
 </div>
 
 <div class="grid">
@@ -480,8 +480,24 @@ async function render() {
       `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
   }
 
+  // 最新数据时间：取两个 CSV 中最新的时间
+  updateLatestTime(targetRows, topRows);
+
   renderTargetChart(targetRows);
   renderTop10Chart(topRows);
+}
+
+function updateLatestTime(targetRows, topRows) {
+  const all = [
+    ...targetRows.map(r => r['时间']),
+    ...topRows.map(r => r['时间'])
+  ].filter(Boolean).sort();
+  const el = document.getElementById('latestTime');
+  if (all.length) {
+    el.textContent = `最新数据时间：${all[all.length - 1]}`;
+  } else {
+    el.textContent = '最新数据时间：—';
+  }
 }
 
 // 特定歌曲：近 7 天 × 1–24 时，每天一条线
@@ -497,7 +513,6 @@ function renderTargetChart(rows) {
   }
 
   const dates = recent7Dates(valid.map(r => datePart(r['时间'])));
-  // date -> Map<hour, growth>
   const dayMap = new Map();
   dates.forEach(d => dayMap.set(d, new Map()));
   valid.forEach(r => {
@@ -518,7 +533,7 @@ function renderTargetChart(rows) {
       return v;
     });
     return {
-      name: d.slice(5), // MM-DD
+      name: d.slice(5),
       type: 'line',
       data: values,
       smooth: true,
@@ -559,7 +574,6 @@ function renderTop10Chart(rows) {
   const today = Array.from(new Set(allDates)).sort().pop();
   const dayRows = rows.filter(r => datePart(r['时间']) === today);
 
-  // songID -> { name, singer, hours: Map<h, growth>, lastHour, lastGrowth }
   const songMap = new Map();
   dayRows.forEach(r => {
     const mid = r['songID'];
