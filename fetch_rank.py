@@ -11,7 +11,7 @@ import httpx
 # ================= 配置 =================
 CSV_FILE = "rank_top10.csv"
 TARGET_CSV_FILE = "target_song.csv"
-TARGET_MID = "000Tr7g14TfdUK"
+TARGET_MID = "000Tr7g14TfdUK"   # 你要单独跟踪的 songID
 
 # ================= 签名算法 =================
 PART_1_INDEXES = [23, 14, 6, 36, 16, 7, 19]
@@ -37,6 +37,7 @@ COMMON_PARAMS = {
     "g_tk": 5381, "uin": "", "format": "json",
     "inCharset": "utf-8", "outCharset": "utf-8",
     "notice": 0, "platform": "h5", "needNewCode": 1,
+    "mesh_devops": "DevopsBase",
 }
 
 HEADERS = {
@@ -61,9 +62,9 @@ def post_musics(url: str, payload_dict: dict) -> dict:
     return resp.json()
 
 
-# ================= 榜单前十（修正 rankList） =================
-def fetch_rank_top10() -> list[dict]:
-    print("正在获取榜单前十...")
+# ================= 第一步：获取榜单全量 rankList =================
+def fetch_rank_list() -> list[dict]:
+    print("正在获取榜单数据...")
     payload = {
         "comm": COMMON_PARAMS,
         "req_0": {
@@ -76,20 +77,14 @@ def fetch_rank_top10() -> list[dict]:
     if data.get("code") == 500001:
         raise Exception("榜单接口返回 500001，签名或参数可能有问题")
 
-    # 关键修正：rankList
-    song_list = data.get("req_0", {}).get("data", {}).get("rankList", [])
-    if not song_list:
-        raise Exception(f"榜单接口返回为空: {json.dumps(data, ensure_ascii=False)[:500]}")
-
-    top10 = [item for item in song_list if item.get("rank", 999) <= 10]
-    top10.sort(key=lambda x: x["rank"])
-    if not top10:
-        raise Exception("未能提取到前十名")
-    print(f"获取到前十名，共 {len(top10)} 首")
-    return top10
+    rank_list = data.get("req_0", {}).get("data", {}).get("rankList", [])
+    if not rank_list:
+        raise Exception(f"榜单接口未返回 rankList: {json.dumps(data, ensure_ascii=False)[:500]}")
+    print(f"获取到榜单数据，共 {len(rank_list)} 首")
+    return rank_list
 
 
-# ================= 批量查详情（不变） =================
+# ================= 第二步：批量查详情（name + singer.name） =================
 def fetch_track_details(mids: list[str]) -> dict[str, dict]:
     print(f"正在查询 {len(mids)} 首歌曲详情...")
     payload = {
@@ -106,7 +101,7 @@ def fetch_track_details(mids: list[str]) -> dict[str, dict]:
 
     tracks = data.get("req_0", {}).get("data", {}).get("tracks", [])
     if not tracks:
-        raise Exception(f"详情接口返回为空: {json.dumps(data, ensure_ascii=False)[:500]}")
+        raise Exception(f"详情接口未返回 tracks: {json.dumps(data, ensure_ascii=False)[:500]}")
 
     result = {}
     for track in tracks:
@@ -115,17 +110,17 @@ def fetch_track_details(mids: list[str]) -> dict[str, dict]:
         singers = track.get("singer", [])
         singer_names = "、".join(s.get("name", "") for s in singers)
         result[mid] = {"name": name, "singer": singer_names}
-    print(f"成功解析 {len(result)} 首")
+    print(f"成功解析 {len(result)} 首歌曲详情")
     return result
 
 
-# ================= 写前十 CSV（不变） =================
-def save_to_csv(rank_items: list[dict], detail_map: dict[str, dict]):
+# ================= 第三步：写前十 CSV =================
+def save_top10_csv(top10: list[dict], detail_map: dict[str, dict]):
     fieldnames = ["排名", "歌曲名", "歌手", "Power指数", "songID"]
     with open(CSV_FILE, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        for item in rank_items:
+        for item in top10:
             mid = item.get("songID", "")
             detail = detail_map.get(mid, {})
             writer.writerow({
@@ -135,11 +130,11 @@ def save_to_csv(rank_items: list[dict], detail_map: dict[str, dict]):
                 "Power指数": item.get("power", ""),
                 "songID": mid,
             })
-    print(f"已保存到 {CSV_FILE}")
+    print(f"前十数据已保存到 {CSV_FILE}")
 
 
-# ================= 指定歌曲 CSV（不变） =================
-def save_target_song_csv(song_data: dict | None, detail: dict | None):
+# ================= 第四步：写指定歌曲 CSV =================
+def save_target_csv(song_data: dict | None, detail: dict | None):
     fieldnames = ["时间", "排名", "Power指数", "歌曲名", "歌手", "songID", "是否在榜"]
     now_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
 
@@ -160,41 +155,40 @@ def save_target_song_csv(song_data: dict | None, detail: dict | None):
     print(f"指定歌曲数据已追加到 {TARGET_CSV_FILE}")
 
 
-def fetch_target_song_from_full_list() -> dict | None:
-    print("正在全量榜单中查找指定歌曲...")
-    payload = {
-        "comm": COMMON_PARAMS,
-        "req_0": {
-            "module": "music.actCenter.PopularSong2026Svr",
-            "method": "GetRankList",
-            "param": {"issue": 1, "type": 4, "beginPos": 0, "pageSize": 300},
-        },
-    }
-    data = post_musics("https://u6.y.qq.com/cgi-bin/musics.fcg", payload)
-    if data.get("code") == 500001:
-        raise Exception("榜单接口返回 500001")
-
-    # 关键修正：rankList
-    song_list = data.get("req_0", {}).get("data", {}).get("rankList", [])
-    for item in song_list:
-        if item.get("songID") == TARGET_MID:
-            print(f"找到指定歌曲：排名 {item.get('rank')}，Power {item.get('power')}")
-            return item
-    print("指定歌曲不在本期榜单中")
-    return None
-
-
 # ================= 主流程 =================
 def main():
     try:
-        top10 = fetch_rank_top10()
-        mids = [item["songID"] for item in top10 if item.get("songID")]
-        detail_map = fetch_track_details(mids)
-        save_to_csv(top10, detail_map)
+        # 1. 获取全量 rankList
+        rank_list = fetch_rank_list()
 
-        target_song = fetch_target_song_from_full_list()
+        # 2. 取前十
+        top10 = [item for item in rank_list if item.get("rank", 999) <= 10]
+        top10.sort(key=lambda x: x["rank"])
+        if not top10:
+            raise Exception("未能从 rankList 中提取到前十名")
+
+        # 3. 查前十详情
+        top10_mids = [item["songID"] for item in top10]
+        top10_details = fetch_track_details(top10_mids)
+
+        # 4. 写前十 CSV
+        save_top10_csv(top10, top10_details)
+
+        # 5. 在 rankList 中查找指定 songID
+        target_song = None
+        for item in rank_list:
+            if item.get("songID") == TARGET_MID:
+                target_song = item
+                print(f"找到指定歌曲：排名 {item.get('rank')}，Power {item.get('power')}")
+                break
+        if target_song is None:
+            print(f"指定歌曲 {TARGET_MID} 不在本期榜单中")
+
+        # 6. 查指定歌曲详情（如果不在榜也查，便于记录歌名歌手）
         target_detail = fetch_track_details([TARGET_MID]).get(TARGET_MID)
-        save_target_song_csv(target_song, target_detail)
+
+        # 7. 写指定歌曲 CSV
+        save_target_csv(target_song, target_detail)
 
     except Exception as e:
         print(f"执行失败: {e}")
