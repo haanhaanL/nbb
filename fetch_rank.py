@@ -127,14 +127,16 @@ def fetch_track_details(mids: list[str]) -> dict[str, dict]:
     return result
 
 
-# ================= 第三步：写前十 CSV（带北京时间） =================
+# ================= 第三步：追加写前十 CSV =================
 def save_top10_csv(top10: list[dict], detail_map: dict[str, dict]):
     fieldnames = ["时间", "排名", "歌曲名", "歌手", "Power指数", "songID"]
     now_str = bj_now_str()
 
-    with open(CSV_FILE, "w", newline="", encoding="utf-8-sig") as f:
+    file_exists = os.path.exists(CSV_FILE)
+    with open(CSV_FILE, "a", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
+        if not file_exists:
+            writer.writeheader()
         for item in top10:
             mid = item.get("songID", "")
             detail = detail_map.get(mid, {})
@@ -146,10 +148,10 @@ def save_top10_csv(top10: list[dict], detail_map: dict[str, dict]):
                 "Power指数": item.get("power", ""),
                 "songID": mid,
             })
-    print(f"前十数据已保存到 {CSV_FILE}（时间：{now_str} 北京时间）")
+    print(f"前十数据已追加到 {CSV_FILE}（时间：{now_str} 北京时间）")
 
 
-# ================= 第四步：写指定歌曲 CSV（带北京时间） =================
+# ================= 第四步：追加写指定歌曲 CSV =================
 def save_target_csv(song_data: dict | None, detail: dict | None):
     fieldnames = ["时间", "排名", "Power指数", "歌曲名", "歌手", "songID", "是否在榜"]
     now_str = bj_now_str()
