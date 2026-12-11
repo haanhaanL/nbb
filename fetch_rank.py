@@ -7,18 +7,17 @@ from hashlib import sha1
 import re
 
 import httpx
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
 
 # ================= 配置 =================
 CSV_FILE = "rank_top10.csv"
 TARGET_CSV_FILE = "target_song.csv"
-TARGET_MID = "000Tr7g14TfdUK"   # 你要单独跟踪的歌曲 mid
+TARGET_MID = "000Tr7g14TfdUK"
 
 # ================= 签名算法 =================
 PART_1_INDEXES = [23, 14, 6, 36, 16, 7, 19]
 PART_2_INDEXES = [16, 1, 32, 12, 19, 27, 8, 5]
 SCRAMBLE_VALUES = [89, 39, 179, 150, 218, 82, 58, 252, 177, 52, 186, 123, 120, 64, 242, 133, 143, 161, 121, 179]
+
 
 def zzc_sign(payload: str | bytes) -> str:
     payload_bytes = payload.encode("utf-8") if isinstance(payload, str) else bytes(payload)
@@ -32,11 +31,8 @@ def zzc_sign(payload: str | bytes) -> str:
     b64_part = re.sub(rb"[\\/+=]", b"", b64encode(part3)).decode("utf-8")
     return f"zzc{part1}{b64_part}{part2}".lower()
 
-# ================= ag-1 加密（占位，需替换） =================
-def encrypt_ag1(plaintext: str) -> bytes:
-    raise NotImplementedError("请替换为真实的 ag-1 加密实现")
 
-# ================= 请求封装 =================
+# ================= 请求封装（明文发送，不加密） =================
 COMMON_PARAMS = {
     "g_tk": 5381, "uin": "", "format": "json",
     "inCharset": "utf-8", "outCharset": "utf-8",
@@ -48,24 +44,25 @@ HEADERS = {
                   "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 "
                   "Mobile/15E148 Safari/604.1",
     "Referer": "https://y.qq.com/",
-    "Content-Type": "application/octet-stream",
+    "Content-Type": "application/x-www-form-urlencoded",
 }
 
-def post_musics(url: str, payload_dict: dict, encrypt_body: bool = True) -> dict:
+
+def post_musics(url: str, payload_dict: dict) -> dict:
+    """明文发送请求，仅带 sign，不做 ag-1 加密"""
     payload_str = json.dumps(payload_dict, separators=(',', ':'))
     sign = zzc_sign(payload_str)
+
     params = {
         "_webcgikey": payload_dict.get("req_0", {}).get("method", ""),
         "_": int(time.time() * 1000),
         "sign": sign,
     }
-    if encrypt_body:
-        body = encrypt_ag1(payload_str)
-    else:
-        body = payload_str.encode("utf-8")
-    resp = httpx.post(url, params=params, content=body, headers=HEADERS, timeout=15)
+
+    resp = httpx.post(url, params=params, data=payload_str, headers=HEADERS, timeout=15)
     resp.raise_for_status()
     return resp.json()
+
 
 # ================= 榜单前十 =================
 def fetch_rank_top10() -> list[dict]:
@@ -80,10 +77,12 @@ def fetch_rank_top10() -> list[dict]:
     }
     data = post_musics("https://u6.y.qq.com/cgi-bin/musics.fcg", payload)
     if data.get("code") == 500001:
-        raise Exception("榜单接口返回 500001，签名/加密/参数可能有问题")
+        raise Exception("榜单接口返回 500001，签名或参数可能有问题")
+
     song_list = data.get("req_0", {}).get("data", {}).get("list", [])
     if not song_list:
         raise Exception(f"榜单接口返回为空: {json.dumps(data, ensure_ascii=False)[:500]}")
+
     top10 = [item for item in song_list if item.get("rank", 999) <= 10]
     top10.sort(key=lambda x: x["rank"])
     if not top10:
@@ -91,7 +90,8 @@ def fetch_rank_top10() -> list[dict]:
     print(f"获取到前十名，共 {len(top10)} 首")
     return top10
 
-# ================= 批量查详情（复用于前十和指定歌曲） =================
+
+# ================= 批量查详情 =================
 def fetch_track_details(mids: list[str]) -> dict[str, dict]:
     print(f"正在查询 {len(mids)} 首歌曲详情...")
     payload = {
@@ -104,10 +104,12 @@ def fetch_track_details(mids: list[str]) -> dict[str, dict]:
     }
     data = post_musics("https://shu6.y.qq.com/cgi-bin/musics.fcg", payload)
     if data.get("code") == 500001:
-        raise Exception("详情接口返回 500001，签名/加密/参数可能有问题")
+        raise Exception("详情接口返回 500001，签名或参数可能有问题")
+
     tracks = data.get("req_0", {}).get("data", {}).get("tracks", [])
     if not tracks:
         raise Exception(f"详情接口返回为空: {json.dumps(data, ensure_ascii=False)[:500]}")
+
     result = {}
     for track in tracks:
         mid = track.get("mid", "")
@@ -117,6 +119,7 @@ def fetch_track_details(mids: list[str]) -> dict[str, dict]:
         result[mid] = {"name": name, "singer": singer_names}
     print(f"成功解析 {len(result)} 首")
     return result
+
 
 # ================= 写前十 CSV =================
 def save_to_csv(rank_items: list[dict], detail_map: dict[str, dict]):
@@ -136,12 +139,9 @@ def save_to_csv(rank_items: list[dict], detail_map: dict[str, dict]):
             })
     print(f"已保存到 {CSV_FILE}")
 
-# ================= 新增：写指定歌曲 CSV =================
+
+# ================= 指定歌曲 CSV =================
 def save_target_song_csv(song_data: dict | None, detail: dict | None):
-    """
-    song_data: 榜单里该歌曲的条目（含 rank, power, songID），若不在榜单则为 None
-    detail:    GetTrackInfo 返回的歌名/歌手，若查不到则为 None
-    """
     fieldnames = ["时间", "排名", "Power指数", "歌曲名", "歌手", "songID", "是否在榜"]
     now_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
 
@@ -161,32 +161,6 @@ def save_target_song_csv(song_data: dict | None, detail: dict | None):
         })
     print(f"指定歌曲数据已追加到 {TARGET_CSV_FILE}")
 
-def fetch_target_song(rank_items: list[dict]) -> dict | None:
-    """从前十数据里找目标歌曲；如果目标不在前十，需要单独查榜单全量"""
-    for item in rank_items:
-        if item.get("songID") == TARGET_MID:
-            return item
-    return None
-
-# ================= 主流程 =================
-def main():
-    try:
-        # 1. 榜单前十 + 详情
-        top10 = fetch_rank_top10()
-        mids = [item["songID"] for item in top10 if item.get("songID")]
-        detail_map = fetch_track_details(mids)
-        save_to_csv(top10, detail_map)
-
-        # 2. 指定歌曲：先从榜单全量找它的排名
-        #    注意：fetch_rank_top10 只返回前十，若目标不在前十，需要额外请求全量列表
-        #    这里复用同一个榜单接口，但取全量 list 来查找目标
-        target_song = fetch_target_song_from_full_list()
-        target_detail = fetch_track_details([TARGET_MID]).get(TARGET_MID)
-        save_target_song_csv(target_song, target_detail)
-
-    except Exception as e:
-        print(f"执行失败: {e}")
-        raise
 
 def fetch_target_song_from_full_list() -> dict | None:
     """请求榜单全量列表，查找目标歌曲的排名和 Power"""
@@ -209,6 +183,26 @@ def fetch_target_song_from_full_list() -> dict | None:
             return item
     print("指定歌曲不在本期榜单中")
     return None
+
+
+# ================= 主流程 =================
+def main():
+    try:
+        # 1. 榜单前十 + 详情
+        top10 = fetch_rank_top10()
+        mids = [item["songID"] for item in top10 if item.get("songID")]
+        detail_map = fetch_track_details(mids)
+        save_to_csv(top10, detail_map)
+
+        # 2. 指定歌曲
+        target_song = fetch_target_song_from_full_list()
+        target_detail = fetch_track_details([TARGET_MID]).get(TARGET_MID)
+        save_target_song_csv(target_song, target_detail)
+
+    except Exception as e:
+        print(f"执行失败: {e}")
+        raise
+
 
 if __name__ == "__main__":
     main()
