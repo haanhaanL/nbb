@@ -2,43 +2,152 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>QQ音乐 Star Power 数据看板</title>
 <style>
-  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 2rem; background: #f7f8fa; color: #222; }
-  h2 { margin-top: 2rem; font-size: 1.1rem; }
-  table { border-collapse: collapse; width: 100%; max-width: 900px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-radius: 6px; overflow: hidden; }
-  th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #eee; font-size: 0.9rem; }
-  th { background: #f0f2f5; font-weight: 600; color: #555; }
+  :root {
+    --c1: #00fe9a;
+    --c2: #f027f2;
+    --bg: #0e0f13;
+    --card: #171922;
+    --line: #262a36;
+    --text: #e8eaf0;
+    --muted: #8a90a2;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 2rem;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  h1 {
+    font-size: 1.3rem;
+    margin: 0 0 1.5rem;
+    text-align: center;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-weight: 700;
+    letter-spacing: .5px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 1rem 1.1rem 1.2rem;
+    overflow: hidden;
+  }
+
+  .card h2 {
+    font-size: 1rem;
+    margin: 0 0 .9rem;
+    text-align: center;
+    color: var(--c1);
+    font-weight: 600;
+  }
+
+  .card.target h2 { color: var(--c2); }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th, td {
+    padding: 9px 8px;
+    text-align: center;
+    font-size: .88rem;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: .8rem;
+    letter-spacing: .3px;
+  }
+
   tr:last-child td { border-bottom: none; }
-  .pos { color: #18a058; }
-  .neg { color: #d03050; }
-  .empty { color: #aaa; }
-  .loading { color: #888; font-size: 0.9rem; }
+
+  tbody tr:hover { background: rgba(255,255,255,.03); }
+
+  .pos { color: var(--c1); }
+  .neg { color: var(--c2); }
+  .empty { color: var(--muted); }
+
+  .loading, .no-data {
+    color: var(--muted);
+    font-size: .88rem;
+  }
+
+  /* 移动端：上下堆叠，表格允许横向滚动 */
+  @media (max-width: 860px) {
+    body { padding: 1rem; }
+    .grid { grid-template-columns: 1fr; gap: 1rem; }
+    .card { padding: .8rem .6rem 1rem; }
+    th, td { padding: 7px 6px; font-size: .8rem; }
+  }
 </style>
 </head>
 <body>
 
-<h2>特定歌曲 · 最近 10 条</h2>
-<table id="targetTable">
-  <thead><tr><th>时间</th><th>排名</th><th>Power</th><th>涨幅</th></tr></thead>
-  <tbody><tr><td colspan="4" class="loading">加载中…</td></tr></tbody>
-</table>
+<h1>QQ音乐 Star Power 数据看板</h1>
 
-<h2>前十 · 最新快照</h2>
-<table id="top10Table">
-  <thead><tr><th>排名</th><th>歌名 - 歌手</th><th>Power</th><th>涨幅</th></tr></thead>
-  <tbody><tr><td colspan="4" class="loading">加载中…</td></tr></tbody>
-</table>
+<div class="grid">
+  <div class="card target">
+    <h2>特定歌曲 · 最近 10 条</h2>
+    <div style="overflow-x:auto;">
+      <table id="targetTable">
+        <thead>
+          <tr><th>时间</th><th>排名</th><th>Power</th><th>涨幅</th></tr>
+        </thead>
+        <tbody>
+          <tr><td colspan="4" class="loading">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>前十 · 最新快照</h2>
+    <div style="overflow-x:auto;">
+      <table id="top10Table">
+        <thead>
+          <tr><th>排名</th><th>歌名 - 歌手</th><th>Power</th><th>涨幅</th></tr>
+        </thead>
+        <tbody>
+          <tr><td colspan="4" class="loading">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
 
 <script>
-// 极简 CSV 解析（支持带引号的字段）
 function parseCSV(text) {
   const rows = [];
   let row = [], field = '', inQuotes = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (inQuotes) {
-      if (c === '"' && text[i+1] === '"') { field += '"'; i++; }
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
       else if (c === '"') { inQuotes = false; }
       else { field += c; }
     } else {
@@ -55,7 +164,7 @@ function parseCSV(text) {
 
 function csvToObjects(rows) {
   if (rows.length < 2) return [];
-  const header = rows[0].map(h => h.trim());
+  const header = rows[0].map(h => h.trim().replace(/^\uFEFF/, ''));
   return rows.slice(1).map(r => {
     const obj = {};
     header.forEach((h, i) => obj[h] = (r[i] ?? '').trim());
@@ -74,21 +183,19 @@ function fmtGrowth(v) {
 
 async function loadCSV(path) {
   const resp = await fetch(path, { cache: 'no-store' });
-  if (!resp.ok) throw new Error(`${path} 加载失败: ${resp.status}`);
-  const text = await resp.text();
-  return csvToObjects(parseCSV(text));
+  if (!resp.ok) throw new Error(`${path} 加载失败 (${resp.status})`);
+  return csvToObjects(parseCSV(await resp.text()));
 }
 
 async function render() {
-  // ===== 特定歌曲：最近 10 条 =====
+  // 特定歌曲：最近 10 条，最新在上
   try {
-    const targetRows = await loadCSV('target_song.csv');
+    const rows = await loadCSV('target_song.csv');
     const tbody = document.querySelector('#targetTable tbody');
-    if (!targetRows.length) {
-      tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无数据</td></tr>';
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="no-data">暂无数据</td></tr>';
     } else {
-      const recent = targetRows.slice(-10).reverse(); // 最新在上
-      tbody.innerHTML = recent.map(r => `
+      tbody.innerHTML = rows.slice(-10).reverse().map(r => `
         <tr>
           <td>${r['时间'] || ''}</td>
           <td>${r['排名'] || ''}</td>
@@ -98,31 +205,30 @@ async function render() {
     }
   } catch (e) {
     document.querySelector('#targetTable tbody').innerHTML =
-      `<tr><td colspan="4" class="empty">${e.message}</td></tr>`;
+      `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
   }
 
-  // ===== 前十：最新快照 =====
+  // 前十：最后一个时间戳的快照
   try {
-    const topRows = await loadCSV('rank_top10.csv');
+    const rows = await loadCSV('rank_top10.csv');
     const tbody = document.querySelector('#top10Table tbody');
-    if (!topRows.length) {
-      tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无数据</td></tr>';
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="no-data">暂无数据</td></tr>';
     } else {
-      // 取最后一组（同一时间戳）的前十行
-      const lastTime = topRows[topRows.length - 1]['时间'];
-      const latest = topRows.filter(r => r['时间'] === lastTime);
-      latest.sort((a, b) => Number(a['排名']) - Number(b['排名']));
+      const lastTime = rows[rows.length - 1]['时间'];
+      const latest = rows.filter(r => r['时间'] === lastTime)
+                         .sort((a, b) => Number(a['排名']) - Number(b['排名']));
       tbody.innerHTML = latest.map(r => `
         <tr>
           <td>${r['排名'] || ''}</td>
-          <td>${(r['歌曲名'] || '')} - ${(r['歌手'] || '')}</td>
+          <td>${r['歌曲名'] || ''} - ${r['歌手'] || ''}</td>
           <td>${r['Power指数'] || ''}</td>
           <td>${fmtGrowth(r['涨幅'])}</td>
         </tr>`).join('');
     }
   } catch (e) {
     document.querySelector('#top10Table tbody').innerHTML =
-      `<tr><td colspan="4" class="empty">${e.message}</td></tr>`;
+      `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
   }
 }
 
