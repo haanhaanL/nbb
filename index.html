@@ -92,9 +92,9 @@
     border-collapse: collapse;
   }
 
-  thead { background: transparent; }
-  #targetTable thead { background: rgba(240,39,242,.16); }
-  #top10Table thead { background: rgba(0,254,154,.18); }
+  /* 表头背景加深，文字白色，无 border-bottom */
+  #targetTable thead { background: rgba(240,39,242,.72); }
+  #top10Table thead { background: rgba(0,254,154,.72); }
 
   th, td {
     padding: 10px 8px;
@@ -104,20 +104,18 @@
   }
 
   th {
+    color: #ffffff;
     font-weight: 600;
     font-size: .78rem;
     letter-spacing: .5px;
     background: transparent;
-    border-bottom: 1px solid var(--line);
   }
-
-  #targetTable th { color: var(--c2); }
-  #top10Table th { color: #0a9c63; }
 
   thead tr th:first-child { border-top-left-radius: 10px; }
   thead tr th:last-child { border-top-right-radius: 10px; }
 
-  td { border-bottom: 1px solid rgba(0,254,154,.22); }
+  /* 数据行分隔线统一 #feb9ff33，第一条数据不显示上边线 */
+  td { border-bottom: 1px solid #feb9ff33; }
   tbody tr:first-child td { border-top: none; }
   tr:last-child td { border-bottom: none; }
   tbody tr { transition: background .15s; }
@@ -166,6 +164,26 @@
     height: 340px;
     width: 100%;
   }
+
+  /* tooltip 右对齐 */
+  .chart-tooltip {
+    text-align: right;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .chart-tooltip .tt-title {
+    font-weight: 600;
+    margin-bottom: 4px;
+    color: #22242c;
+    text-align: right;
+  }
+  .chart-tooltip .tt-row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .chart-tooltip .tt-name { color: #7a7f8e; }
+  .chart-tooltip .tt-val { color: #f027f2; font-weight: 600; }
 
   @media (max-width: 860px) {
     body { padding: 1.2rem .8rem 2rem; }
@@ -218,11 +236,11 @@
 
 <div class="charts">
   <div class="chart-card">
-    <h3>特定歌曲 · 每日涨幅（1–24 时）</h3>
+    <h3 id="targetChartTitle">特定歌曲 · 近 7 天涨幅</h3>
     <div class="chart-box" id="targetChart"></div>
   </div>
   <div class="chart-card">
-    <h3>前十 · 每日涨幅（1–24 时）</h3>
+    <h3>前十 · 近 7 天涨幅</h3>
     <div class="chart-box" id="top10Chart"></div>
   </div>
 </div>
@@ -280,28 +298,15 @@ async function loadCSV(path) {
   return csvToObjects(parseCSV(await resp.text()));
 }
 
-function hourLabel(t) {
-  const m = t.match(/(\d{2}):(\d{2})/);
-  return m ? `${m[1]}:00` : t;
+function datePart(t) { return t.slice(0, 10); }
+
+// 近 7 天日期标签（YYYY-MM-DD）
+function recent7Dates(allDates) {
+  const sorted = Array.from(new Set(allDates)).sort();
+  return sorted.slice(-7);
 }
 
-function hourNum(t) {
-  const m = t.match(/(\d{2}):(\d{2})/);
-  return m ? Number(m[1]) : null;
-}
-
-function datePart(t) {
-  return t.slice(0, 10);
-}
-
-const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => `${String(i + 1).padStart(2, '0')}:00`);
-
-const LINE_COLORS = [
-  '#f027f2', '#00fe9a', '#7c4dff', '#ff7a45', '#13c2c2',
-  '#eb2f96', '#52c41a', '#faad14', '#2f54eb', '#f5222d'
-];
-
-// 计算 Y 轴：5 段、整数、等距
+// Y 轴：5 段、整数、等距
 function buildYAxis(values) {
   const nums = values.filter(v => v !== null && v !== undefined && !isNaN(v));
   if (!nums.length) {
@@ -311,15 +316,13 @@ function buildYAxis(values) {
       axisTick: { show: false },
       axisLabel: { color: '#7a7f8e', fontSize: 10 },
       splitLine: { show: true, lineStyle: { color: 'rgba(0,0,0,.06)' } },
-      min: 0, max: 4, interval: 1, splitNumber: 5
+      min: 0, max: 4, interval: 1
     };
   }
   let min = Math.min(...nums);
   let max = Math.max(...nums);
   if (min === max) { min -= 1; max += 1; }
-  // 让 min 向下取整到 5 的倍数，max 向上取整到 5 的倍数，保证 5 段整数等距
   let step = Math.ceil((max - min) / 4);
-  // step 取整数，且让刻度为整数
   step = Math.max(1, Math.round(step));
   min = Math.floor(min / step) * step;
   max = min + step * 4;
@@ -330,47 +333,50 @@ function buildYAxis(values) {
     axisTick: { show: false },
     axisLabel: { color: '#7a7f8e', fontSize: 10 },
     splitLine: { show: true, lineStyle: { color: 'rgba(0,0,0,.06)' } },
-    min,
-    max,
-    interval: step,
-    splitNumber: 5
+    min, max, interval: step
   };
 }
 
-function baseXAxis() {
+function baseXAxis(dates) {
   return {
     type: 'category',
-    data: HOUR_LABELS,
+    data: dates,
     boundaryGap: false,
     axisLine: { show: true, lineStyle: { color: '#c9cdd8', width: 1 } },
     axisTick: { show: false },
-    axisLabel: { color: '#7a7f8e', fontSize: 10, interval: 1, rotate: 0 },
+    axisLabel: { color: '#7a7f8e', fontSize: 10, rotate: 0 },
     splitLine: { show: false }
   };
 }
 
-function buildSingleSeriesOption(values, seriesName) {
+// 特定歌曲：近 7 天，每天一个涨幅
+function buildTargetOption(values, dates, name) {
   return {
-    grid: { left: 44, right: 16, top: 24, bottom: 36 },
+    grid: { left: 44, right: 16, top: 20, bottom: 36 },
     tooltip: {
       trigger: 'axis',
+      backgroundColor: '#fff',
+      borderColor: '#feb9ff33',
+      textStyle: { color: '#22242c' },
       formatter: (params) => {
         const p = params[0];
         if (!p || p.value === null || p.value === undefined) return '';
-        const v = p.value;
-        return `${p.axisValue}<br/>${seriesName}: ${v > 0 ? '+' : ''}${v}`;
+        return `<div class="chart-tooltip">
+          <div class="tt-title">${p.axisValue}</div>
+          <div class="tt-row"><span class="tt-name">涨幅</span><span class="tt-val">${p.value > 0 ? '+' : ''}${p.value}</span></div>
+        </div>`;
       }
     },
-    xAxis: baseXAxis(),
+    xAxis: baseXAxis(dates),
     yAxis: buildYAxis(values),
     series: [{
-      name: seriesName,
+      name,
       type: 'line',
       data: values,
       smooth: true,
       connectNulls: true,
       symbol: 'circle',
-      symbolSize: 5,
+      symbolSize: 6,
       showSymbol: true,
       itemStyle: { color: '#f027f2' },
       lineStyle: { color: '#f027f2', width: 2 },
@@ -387,24 +393,29 @@ function buildSingleSeriesOption(values, seriesName) {
   };
 }
 
-function buildTop10Option(seriesList, allValues) {
+// 前十：近 7 天，每首歌一条线，全部品红
+function buildTop10Option(seriesList, dates, allValues) {
   return {
     grid: { left: 44, right: 16, top: 20, bottom: 36 },
     legend: { show: false },
     tooltip: {
       trigger: 'axis',
+      backgroundColor: '#fff',
+      borderColor: '#feb9ff33',
+      textStyle: { color: '#22242c' },
       formatter: (params) => {
-        const lines = params
+        const rows = params
           .filter(p => p.value !== null && p.value !== undefined)
           .sort((a, b) => b.value - a.value)
-          .map(p => {
-            const v = p.value;
-            return `${p.marker}${p.seriesName}：${v > 0 ? '+' : ''}${v}`;
-          });
-        return `${params[0].axisValue}<br/>${lines.join('<br/>')}`;
+          .map(p => `<div class="tt-row"><span class="tt-name">${p.seriesName}</span><span class="tt-val">${p.value > 0 ? '+' : ''}${p.value}</span></div>`)
+          .join('');
+        return `<div class="chart-tooltip">
+          <div class="tt-title">${params[0].axisValue}</div>
+          ${rows}
+        </div>`;
       }
     },
-    xAxis: baseXAxis(),
+    xAxis: baseXAxis(dates),
     yAxis: buildYAxis(allValues),
     series: seriesList
   };
@@ -422,6 +433,7 @@ async function render() {
       const lastName = targetRows[targetRows.length - 1]['歌曲名'];
       if (lastName && lastName !== '未查询到') {
         document.getElementById('targetTitle').textContent = `${lastName} · 最近 10 条`;
+        document.getElementById('targetChartTitle').textContent = `${lastName} · 近 7 天涨幅`;
       }
       tbody.innerHTML = targetRows.slice(-10).reverse().map(r => `
         <tr>
@@ -462,6 +474,12 @@ async function render() {
   renderTop10Chart(topRows);
 }
 
+function hourLabel(t) {
+  const m = t.match(/(\d{2}):(\d{2})/);
+  return m ? `${m[1]}:00` : t;
+}
+
+// 特定歌曲：近 7 天，每天取最后一条涨幅
 function renderTargetChart(rows) {
   const el = document.getElementById('targetChart');
   if (!el) return;
@@ -473,19 +491,22 @@ function renderTargetChart(rows) {
     return;
   }
 
-  const lastDate = datePart(valid[valid.length - 1]['时间']);
-  const hourMap = new Map();
+  const dates = recent7Dates(valid.map(r => datePart(r['时间'])));
+  // 每天取最后一条
+  const dayLast = new Map();
   valid.forEach(r => {
-    if (datePart(r['时间']) !== lastDate) return;
-    const h = hourNum(r['时间']);
-    if (h !== null) hourMap.set(h, Number(r['涨幅']));
+    const d = datePart(r['时间']);
+    if (!dates.includes(d)) return;
+    dayLast.set(d, Number(r['涨幅']));
   });
 
-  const values = Array.from({ length: 24 }, (_, i) => hourMap.has(i + 1) ? hourMap.get(i + 1) : null);
-  chart.setOption(buildSingleSeriesOption(values, '涨幅'));
+  const values = dates.map(d => dayLast.has(d) ? dayLast.get(d) : null);
+  const name = document.getElementById('targetTitle').textContent.split(' · ')[0] || '涨幅';
+  chart.setOption(buildTargetOption(values, dates, name));
   window.addEventListener('resize', () => chart.resize());
 }
 
+// 前十：近 7 天，每首歌每天取最后一条涨幅
 function renderTop10Chart(rows) {
   const el = document.getElementById('top10Chart');
   if (!el) return;
@@ -496,10 +517,11 @@ function renderTop10Chart(rows) {
     return;
   }
 
-  const allTimes = rows.map(r => r['时间']).filter(Boolean).sort();
-  const lastDate = datePart(allTimes[allTimes.length - 1]);
-  const dayRows = rows.filter(r => datePart(r['时间']) === lastDate);
+  const allDates = rows.map(r => datePart(r['时间'])).filter(Boolean);
+  const dates = recent7Dates(allDates);
+  const dayRows = rows.filter(r => dates.includes(datePart(r['时间'])));
 
+  // songID -> { name, singer, dayMap: Map<date, {hour, growth}> }
   const songMap = new Map();
   dayRows.forEach(r => {
     const mid = r['songID'];
@@ -508,13 +530,16 @@ function renderTop10Chart(rows) {
       songMap.set(mid, {
         name: r['歌曲名'] || '未知歌曲',
         singer: r['歌手'] || '',
-        hours: new Map()
+        dayMap: new Map()
       });
     }
-    const h = hourNum(r['时间']);
+    const d = datePart(r['时间']);
+    const h = Number((r['时间'].match(/(\d{2}):(\d{2})/) || [])[1] || 0);
     const v = r['涨幅'];
-    if (h !== null && v !== '' && !isNaN(Number(v))) {
-      songMap.get(mid).hours.set(h, Number(v));
+    if (v === '' || isNaN(Number(v))) return;
+    const prev = songMap.get(mid).dayMap.get(d);
+    if (!prev || h >= prev.hour) {
+      songMap.get(mid).dayMap.set(d, { hour: h, growth: Number(v) });
     }
   });
 
@@ -523,26 +548,20 @@ function renderTop10Chart(rows) {
     return;
   }
 
+  // 按最近一天最后一条涨幅排序
+  const lastDate = dates[dates.length - 1];
   const songList = Array.from(songMap.entries()).map(([mid, info]) => {
-    let lastVal = 0;
-    for (let h = 24; h >= 1; h--) {
-      if (info.hours.has(h)) { lastVal = info.hours.get(h); break; }
-    }
-    return { mid, ...info, lastVal };
+    const last = info.dayMap.get(lastDate);
+    return { mid, ...info, lastVal: last ? last.growth : 0 };
   }).sort((a, b) => b.lastVal - a.lastVal);
 
   const allValues = [];
-  const seriesList = songList.map((info, idx) => {
-    // 前三用彩色，其余灰色
-    let color;
-    if (idx === 0) color = '#f027f2';
-    else if (idx === 1) color = '#00fe9a';
-    else if (idx === 2) color = '#7c4dff';
-    else color = '#c9ccd6';
-
-    const values = Array.from({ length: 24 }, (_, i) => info.hours.has(i + 1) ? info.hours.get(i + 1) : null);
-    values.forEach(v => { if (v !== null) allValues.push(v); });
-
+  const seriesList = songList.map(info => {
+    const values = dates.map(d => {
+      const item = info.dayMap.get(d);
+      if (item) allValues.push(item.growth);
+      return item ? item.growth : null;
+    });
     return {
       name: `${info.name} - ${info.singer}`,
       type: 'line',
@@ -550,14 +569,14 @@ function renderTop10Chart(rows) {
       smooth: true,
       connectNulls: true,
       symbol: 'circle',
-      symbolSize: 4,
+      symbolSize: 5,
       showSymbol: true,
-      itemStyle: { color },
-      lineStyle: { color, width: idx < 3 ? 2 : 1.5 }
+      itemStyle: { color: '#f027f2' },
+      lineStyle: { color: '#f027f2', width: 2 }
     };
   });
 
-  chart.setOption(buildTop10Option(seriesList, allValues));
+  chart.setOption(buildTop10Option(seriesList, dates, allValues));
   window.addEventListener('resize', () => chart.resize());
 }
 
