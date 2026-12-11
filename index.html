@@ -94,24 +94,39 @@
     border-collapse: collapse;
   }
 
+  /* 表头渐变作用在整个 thead 上，颜色调淡 */
+  thead {
+    background: linear-gradient(90deg, rgba(0,254,154,.28), rgba(240,39,242,.28));
+  }
+
   th, td {
     padding: 10px 8px;
     text-align: center;
     font-size: .88rem;
-    border-bottom: 1px solid var(--line);
     white-space: nowrap;
   }
 
   th {
-    color: #ffffff;
+    color: var(--c2);
     font-weight: 600;
     font-size: .78rem;
     letter-spacing: .5px;
-    background: linear-gradient(90deg, var(--c1), var(--c2));
+    background: transparent;
+    border-bottom: 1px solid rgba(240,39,242,.18);
   }
 
-  thead tr th:first-child { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
-  thead tr th:last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+  thead tr th:first-child { border-top-left-radius: 10px; }
+  thead tr th:last-child { border-top-right-radius: 10px; }
+
+  /* 数据行分隔线：淡主题色，第一条数据不显示上边线 */
+  td {
+    border-bottom: 1px solid rgba(0,254,154,.22);
+  }
+
+  /* 去掉第一条数据行上方的分隔线 */
+  tbody tr:first-child td {
+    border-top: none;
+  }
 
   tr:last-child td { border-bottom: none; }
   tbody tr { transition: background .15s; }
@@ -157,7 +172,7 @@
   }
 
   .chart-box {
-    height: 300px;
+    height: 340px;
     width: 100%;
   }
 
@@ -168,7 +183,7 @@
     .hero h1 { font-size: 1.2rem; }
     th, td { padding: 8px 6px; font-size: .8rem; }
     td.rank { font-size: .95rem; }
-    .chart-box { height: 260px; }
+    .chart-box { height: 300px; }
   }
 </style>
 </head>
@@ -290,8 +305,12 @@ function datePart(t) {
 
 const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => `${String(i + 1).padStart(2, '0')}:00`);
 
-// ECharts 配置：X 轴有横轴线，Y 轴 5 段，无竖线
-function buildHourOption(values, seriesName) {
+const LINE_COLORS = [
+  '#f027f2', '#00fe9a', '#7c4dff', '#ff7a45', '#13c2c2',
+  '#eb2f96', '#52c41a', '#faad14', '#2f54eb', '#f5222d'
+];
+
+function buildSingleSeriesOption(values, seriesName) {
   return {
     grid: { left: 44, right: 16, top: 24, bottom: 36 },
     tooltip: {
@@ -343,6 +362,52 @@ function buildHourOption(values, seriesName) {
         }
       }
     }]
+  };
+}
+
+function buildTop10Option(seriesList) {
+  return {
+    color: LINE_COLORS,
+    grid: { left: 44, right: 16, top: 40, bottom: 36 },
+    legend: {
+      type: 'scroll',
+      top: 0,
+      textStyle: { color: '#7a7f8e', fontSize: 10 },
+      pageTextStyle: { color: '#7a7f8e' }
+    },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params) => {
+        const lines = params
+          .filter(p => p.value !== null && p.value !== undefined)
+          .sort((a, b) => b.value - a.value)
+          .map(p => {
+            const v = p.value;
+            return `${p.marker}${p.seriesName}：${v > 0 ? '+' : ''}${v}`;
+          });
+        return `${params[0].axisValue}<br/>${lines.join('<br/>')}`;
+      }
+    },
+    xAxis: {
+      type: 'category',
+      data: HOUR_LABELS,
+      boundaryGap: false,
+      axisLine: { show: true, lineStyle: { color: '#c9cdd8', width: 1 } },
+      axisTick: { show: false },
+      axisLabel: { color: '#7a7f8e', fontSize: 10, interval: 1, rotate: 0 },
+      splitLine: { show: false }
+    },
+    yAxis: {
+      type: 'value',
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#7a7f8e', fontSize: 10 },
+      splitLine: { show: false },
+      min: (v) => v.min,
+      max: (v) => v.max,
+      splitNumber: 5
+    },
+    series: seriesList
   };
 }
 
@@ -418,7 +483,7 @@ function renderTargetChart(rows) {
   });
 
   const values = Array.from({ length: 24 }, (_, i) => hourMap.has(i + 1) ? hourMap.get(i + 1) : null);
-  chart.setOption(buildHourOption(values, '涨幅'));
+  chart.setOption(buildSingleSeriesOption(values, '涨幅'));
   window.addEventListener('resize', () => chart.resize());
 }
 
@@ -427,40 +492,64 @@ function renderTop10Chart(rows) {
   if (!el) return;
   const chart = echarts.init(el);
 
-  const byTime = new Map();
-  rows.forEach(r => {
-    const t = r['时间'];
-    if (!t) return;
-    if (!byTime.has(t)) byTime.set(t, []);
-    byTime.get(t).push(r);
-  });
-
-  const times = Array.from(byTime.keys()).sort();
-  if (!times.length) {
+  if (!rows.length) {
     chart.setOption({ title: { text: '暂无涨幅数据', left: 'center', top: 'middle', textStyle: { color: '#7a7f8e', fontSize: 12 } } });
     return;
   }
 
-  const lastDate = datePart(times[times.length - 1]);
-  const hourMap = new Map();
-  times.forEach(t => {
-    if (datePart(t) !== lastDate) return;
-    const h = hourNum(t);
-    if (h === null) return;
-    const top = byTime.get(t).filter(r => {
-      const n = Number(r['排名']);
-      return n >= 1 && n <= 10;
-    });
-    let sum = 0, has = false;
-    top.forEach(r => {
-      const v = r['涨幅'];
-      if (v !== '' && !isNaN(Number(v))) { sum += Number(v); has = true; }
-    });
-    if (has) hourMap.set(h, sum);
+  const allTimes = rows.map(r => r['时间']).filter(Boolean).sort();
+  const lastDate = datePart(allTimes[allTimes.length - 1]);
+  const dayRows = rows.filter(r => datePart(r['时间']) === lastDate);
+
+  const songMap = new Map();
+  dayRows.forEach(r => {
+    const mid = r['songID'];
+    if (!mid) return;
+    if (!songMap.has(mid)) {
+      songMap.set(mid, {
+        name: r['歌曲名'] || '未知歌曲',
+        singer: r['歌手'] || '',
+        hours: new Map()
+      });
+    }
+    const h = hourNum(r['时间']);
+    const v = r['涨幅'];
+    if (h !== null && v !== '' && !isNaN(Number(v))) {
+      songMap.get(mid).hours.set(h, Number(v));
+    }
   });
 
-  const values = Array.from({ length: 24 }, (_, i) => hourMap.has(i + 1) ? hourMap.get(i + 1) : null);
-  chart.setOption(buildHourOption(values, '前十涨幅合计'));
+  if (!songMap.size) {
+    chart.setOption({ title: { text: '暂无涨幅数据', left: 'center', top: 'middle', textStyle: { color: '#7a7f8e', fontSize: 12 } } });
+    return;
+  }
+
+  const songList = Array.from(songMap.entries()).map(([mid, info]) => {
+    let lastVal = 0;
+    for (let h = 24; h >= 1; h--) {
+      if (info.hours.has(h)) { lastVal = info.hours.get(h); break; }
+    }
+    return { mid, ...info, lastVal };
+  }).sort((a, b) => b.lastVal - a.lastVal);
+
+  const seriesList = songList.map((info, idx) => {
+    const color = LINE_COLORS[idx % LINE_COLORS.length];
+    const values = Array.from({ length: 24 }, (_, i) => info.hours.has(i + 1) ? info.hours.get(i + 1) : null);
+    return {
+      name: `${info.name} - ${info.singer}`,
+      type: 'line',
+      data: values,
+      smooth: true,
+      connectNulls: true,
+      symbol: 'circle',
+      symbolSize: 4,
+      showSymbol: true,
+      itemStyle: { color },
+      lineStyle: { color, width: 2 }
+    };
+  });
+
+  chart.setOption(buildTop10Option(seriesList));
   window.addEventListener('resize', () => chart.resize());
 }
 
