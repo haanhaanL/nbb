@@ -4,6 +4,7 @@ import time
 import os
 from base64 import b64encode
 from hashlib import sha1
+from datetime import datetime, timezone, timedelta
 import re
 
 import httpx
@@ -13,7 +14,8 @@ CSV_FILE = "rank_top10.csv"
 TARGET_CSV_FILE = "target_song.csv"
 TARGET_MID = "000Tr7g14TfdUK"
 
-# 榜单接口参数（来自你抓包的表单）
+BJ_TZ = timezone(timedelta(hours=8))  # 北京时间
+
 RANK_MODULE = "music.activeCenter.BQJStarRankSvr"
 RANK_PARAM = {
     "issue": "billboard-1",
@@ -69,6 +71,10 @@ def post_musics(url: str, payload_dict: dict) -> dict:
     return resp.json()
 
 
+def bj_now_str() -> str:
+    return datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
 # ================= 第一步：获取榜单 rankList =================
 def fetch_rank_list() -> list[dict]:
     print("正在获取榜单数据...")
@@ -121,9 +127,11 @@ def fetch_track_details(mids: list[str]) -> dict[str, dict]:
     return result
 
 
-# ================= 第三步：写前十 CSV =================
+# ================= 第三步：写前十 CSV（带北京时间） =================
 def save_top10_csv(top10: list[dict], detail_map: dict[str, dict]):
-    fieldnames = ["排名", "歌曲名", "歌手", "Power指数", "songID"]
+    fieldnames = ["时间", "排名", "歌曲名", "歌手", "Power指数", "songID"]
+    now_str = bj_now_str()
+
     with open(CSV_FILE, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
@@ -131,19 +139,20 @@ def save_top10_csv(top10: list[dict], detail_map: dict[str, dict]):
             mid = item.get("songID", "")
             detail = detail_map.get(mid, {})
             writer.writerow({
+                "时间": now_str,
                 "排名": item.get("rank", ""),
                 "歌曲名": detail.get("name", "未查询到"),
                 "歌手": detail.get("singer", "未查询到"),
                 "Power指数": item.get("power", ""),
                 "songID": mid,
             })
-    print(f"前十数据已保存到 {CSV_FILE}")
+    print(f"前十数据已保存到 {CSV_FILE}（时间：{now_str} 北京时间）")
 
 
-# ================= 第四步：写指定歌曲 CSV =================
+# ================= 第四步：写指定歌曲 CSV（带北京时间） =================
 def save_target_csv(song_data: dict | None, detail: dict | None):
     fieldnames = ["时间", "排名", "Power指数", "歌曲名", "歌手", "songID", "是否在榜"]
-    now_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+    now_str = bj_now_str()
 
     file_exists = os.path.exists(TARGET_CSV_FILE)
     with open(TARGET_CSV_FILE, "a", newline="", encoding="utf-8-sig") as f:
@@ -159,7 +168,7 @@ def save_target_csv(song_data: dict | None, detail: dict | None):
             "songID": TARGET_MID,
             "是否在榜": "是" if song_data else "否",
         })
-    print(f"指定歌曲数据已追加到 {TARGET_CSV_FILE}")
+    print(f"指定歌曲数据已追加到 {TARGET_CSV_FILE}（时间：{now_str} 北京时间）")
 
 
 # ================= 主流程 =================
