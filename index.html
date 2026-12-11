@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>QQ音乐 Star Power 数据看板</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 2rem; background: #f7f8fa; color: #222; }
+  h2 { margin-top: 2rem; font-size: 1.1rem; }
+  table { border-collapse: collapse; width: 100%; max-width: 900px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-radius: 6px; overflow: hidden; }
+  th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #eee; font-size: 0.9rem; }
+  th { background: #f0f2f5; font-weight: 600; color: #555; }
+  tr:last-child td { border-bottom: none; }
+  .pos { color: #18a058; }
+  .neg { color: #d03050; }
+  .empty { color: #aaa; }
+  .loading { color: #888; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+
+<h2>特定歌曲 · 最近 10 条</h2>
+<table id="targetTable">
+  <thead><tr><th>时间</th><th>排名</th><th>Power</th><th>涨幅</th></tr></thead>
+  <tbody><tr><td colspan="4" class="loading">加载中…</td></tr></tbody>
+</table>
+
+<h2>前十 · 最新快照</h2>
+<table id="top10Table">
+  <thead><tr><th>排名</th><th>歌名 - 歌手</th><th>Power</th><th>涨幅</th></tr></thead>
+  <tbody><tr><td colspan="4" class="loading">加载中…</td></tr></tbody>
+</table>
+
+<script>
+// 极简 CSV 解析（支持带引号的字段）
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"' && text[i+1] === '"') { field += '"'; i++; }
+      else if (c === '"') { inQuotes = false; }
+      else { field += c; }
+    } else {
+      if (c === '"') { inQuotes = true; }
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      else if (c === '\r') { /* skip */ }
+      else { field += c; }
+    }
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.length > 1);
+}
+
+function csvToObjects(rows) {
+  if (rows.length < 2) return [];
+  const header = rows[0].map(h => h.trim());
+  return rows.slice(1).map(r => {
+    const obj = {};
+    header.forEach((h, i) => obj[h] = (r[i] ?? '').trim());
+    return obj;
+  });
+}
+
+function fmtGrowth(v) {
+  if (v === '' || v === undefined || v === null) return '<span class="empty">—</span>';
+  const n = Number(v);
+  if (isNaN(n)) return '<span class="empty">—</span>';
+  if (n > 0) return `<span class="pos">+${n}</span>`;
+  if (n < 0) return `<span class="neg">${n}</span>`;
+  return '0';
+}
+
+async function loadCSV(path) {
+  const resp = await fetch(path, { cache: 'no-store' });
+  if (!resp.ok) throw new Error(`${path} 加载失败: ${resp.status}`);
+  const text = await resp.text();
+  return csvToObjects(parseCSV(text));
+}
+
+async function render() {
+  // ===== 特定歌曲：最近 10 条 =====
+  try {
+    const targetRows = await loadCSV('target_song.csv');
+    const tbody = document.querySelector('#targetTable tbody');
+    if (!targetRows.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无数据</td></tr>';
+    } else {
+      const recent = targetRows.slice(-10).reverse(); // 最新在上
+      tbody.innerHTML = recent.map(r => `
+        <tr>
+          <td>${r['时间'] || ''}</td>
+          <td>${r['排名'] || ''}</td>
+          <td>${r['Power指数'] || ''}</td>
+          <td>${fmtGrowth(r['涨幅'])}</td>
+        </tr>`).join('');
+    }
+  } catch (e) {
+    document.querySelector('#targetTable tbody').innerHTML =
+      `<tr><td colspan="4" class="empty">${e.message}</td></tr>`;
+  }
+
+  // ===== 前十：最新快照 =====
+  try {
+    const topRows = await loadCSV('rank_top10.csv');
+    const tbody = document.querySelector('#top10Table tbody');
+    if (!topRows.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无数据</td></tr>';
+    } else {
+      // 取最后一组（同一时间戳）的前十行
+      const lastTime = topRows[topRows.length - 1]['时间'];
+      const latest = topRows.filter(r => r['时间'] === lastTime);
+      latest.sort((a, b) => Number(a['排名']) - Number(b['排名']));
+      tbody.innerHTML = latest.map(r => `
+        <tr>
+          <td>${r['排名'] || ''}</td>
+          <td>${(r['歌曲名'] || '')} - ${(r['歌手'] || '')}</td>
+          <td>${r['Power指数'] || ''}</td>
+          <td>${fmtGrowth(r['涨幅'])}</td>
+        </tr>`).join('');
+    }
+  } catch (e) {
+    document.querySelector('#top10Table tbody').innerHTML =
+      `<tr><td colspan="4" class="empty">${e.message}</td></tr>`;
+  }
+}
+
+render();
+</script>
+</body>
+</html>
