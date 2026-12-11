@@ -32,7 +32,7 @@ def zzc_sign(payload: str | bytes) -> str:
     return f"zzc{part1}{b64_part}{part2}".lower()
 
 
-# ================= 请求封装（明文发送，不加密） =================
+# ================= 请求封装 =================
 COMMON_PARAMS = {
     "g_tk": 5381, "uin": "", "format": "json",
     "inCharset": "utf-8", "outCharset": "utf-8",
@@ -49,22 +49,19 @@ HEADERS = {
 
 
 def post_musics(url: str, payload_dict: dict) -> dict:
-    """明文发送请求，仅带 sign，不做 ag-1 加密"""
     payload_str = json.dumps(payload_dict, separators=(',', ':'))
     sign = zzc_sign(payload_str)
-
     params = {
         "_webcgikey": payload_dict.get("req_0", {}).get("method", ""),
         "_": int(time.time() * 1000),
         "sign": sign,
     }
-
     resp = httpx.post(url, params=params, data=payload_str, headers=HEADERS, timeout=15)
     resp.raise_for_status()
     return resp.json()
 
 
-# ================= 榜单前十 =================
+# ================= 榜单前十（修正 rankList） =================
 def fetch_rank_top10() -> list[dict]:
     print("正在获取榜单前十...")
     payload = {
@@ -79,7 +76,8 @@ def fetch_rank_top10() -> list[dict]:
     if data.get("code") == 500001:
         raise Exception("榜单接口返回 500001，签名或参数可能有问题")
 
-    song_list = data.get("req_0", {}).get("data", {}).get("list", [])
+    # 关键修正：rankList
+    song_list = data.get("req_0", {}).get("data", {}).get("rankList", [])
     if not song_list:
         raise Exception(f"榜单接口返回为空: {json.dumps(data, ensure_ascii=False)[:500]}")
 
@@ -91,7 +89,7 @@ def fetch_rank_top10() -> list[dict]:
     return top10
 
 
-# ================= 批量查详情 =================
+# ================= 批量查详情（不变） =================
 def fetch_track_details(mids: list[str]) -> dict[str, dict]:
     print(f"正在查询 {len(mids)} 首歌曲详情...")
     payload = {
@@ -121,7 +119,7 @@ def fetch_track_details(mids: list[str]) -> dict[str, dict]:
     return result
 
 
-# ================= 写前十 CSV =================
+# ================= 写前十 CSV（不变） =================
 def save_to_csv(rank_items: list[dict], detail_map: dict[str, dict]):
     fieldnames = ["排名", "歌曲名", "歌手", "Power指数", "songID"]
     with open(CSV_FILE, "w", newline="", encoding="utf-8-sig") as f:
@@ -140,7 +138,7 @@ def save_to_csv(rank_items: list[dict], detail_map: dict[str, dict]):
     print(f"已保存到 {CSV_FILE}")
 
 
-# ================= 指定歌曲 CSV =================
+# ================= 指定歌曲 CSV（不变） =================
 def save_target_song_csv(song_data: dict | None, detail: dict | None):
     fieldnames = ["时间", "排名", "Power指数", "歌曲名", "歌手", "songID", "是否在榜"]
     now_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
@@ -163,7 +161,6 @@ def save_target_song_csv(song_data: dict | None, detail: dict | None):
 
 
 def fetch_target_song_from_full_list() -> dict | None:
-    """请求榜单全量列表，查找目标歌曲的排名和 Power"""
     print("正在全量榜单中查找指定歌曲...")
     payload = {
         "comm": COMMON_PARAMS,
@@ -176,7 +173,9 @@ def fetch_target_song_from_full_list() -> dict | None:
     data = post_musics("https://u6.y.qq.com/cgi-bin/musics.fcg", payload)
     if data.get("code") == 500001:
         raise Exception("榜单接口返回 500001")
-    song_list = data.get("req_0", {}).get("data", {}).get("list", [])
+
+    # 关键修正：rankList
+    song_list = data.get("req_0", {}).get("data", {}).get("rankList", [])
     for item in song_list:
         if item.get("songID") == TARGET_MID:
             print(f"找到指定歌曲：排名 {item.get('rank')}，Power {item.get('power')}")
@@ -188,13 +187,11 @@ def fetch_target_song_from_full_list() -> dict | None:
 # ================= 主流程 =================
 def main():
     try:
-        # 1. 榜单前十 + 详情
         top10 = fetch_rank_top10()
         mids = [item["songID"] for item in top10 if item.get("songID")]
         detail_map = fetch_track_details(mids)
         save_to_csv(top10, detail_map)
 
-        # 2. 指定歌曲
         target_song = fetch_target_song_from_full_list()
         target_detail = fetch_track_details([TARGET_MID]).get(TARGET_MID)
         save_target_song_csv(target_song, target_detail)
