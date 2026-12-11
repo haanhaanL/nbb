@@ -84,7 +84,7 @@
     text-align: center;
     font-weight: 700;
     letter-spacing: .5px;
-    color: #0a9c63;
+    color: var(--c2);
   }
 
   .card.target h2 { color: var(--c2); }
@@ -103,11 +103,15 @@
   }
 
   th {
-    color: var(--muted);
+    color: #ffffff;
     font-weight: 600;
     font-size: .78rem;
     letter-spacing: .5px;
+    background: linear-gradient(90deg, var(--c1), var(--c2));
   }
+
+  thead tr th:first-child { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+  thead tr th:last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
 
   tr:last-child td { border-bottom: none; }
   tbody tr { transition: background .15s; }
@@ -124,7 +128,6 @@
     font-size: 1.2rem;
   }
 
-  /* 涨幅列统一品红 */
   .growth-pos, .growth-neg { color: var(--c2); font-weight: 600; }
   .empty { color: var(--muted); }
   .no-data { color: var(--muted); font-size: .88rem; }
@@ -150,7 +153,7 @@
     margin: 0 0 .8rem;
     text-align: center;
     font-weight: 700;
-    color: var(--muted);
+    color: var(--c2);
   }
 
   .chart-box {
@@ -287,7 +290,7 @@ function datePart(t) {
 
 const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => `${String(i + 1).padStart(2, '0')}:00`);
 
-// ECharts 通用配置：无竖线，品红折线
+// ECharts 配置：X 轴有横轴线，Y 轴 5 段，无竖线
 function buildHourOption(values, seriesName) {
   return {
     grid: { left: 44, right: 16, top: 24, bottom: 36 },
@@ -304,7 +307,7 @@ function buildHourOption(values, seriesName) {
       type: 'category',
       data: HOUR_LABELS,
       boundaryGap: false,
-      axisLine: { lineStyle: { color: '#d9dce6' } },
+      axisLine: { show: true, lineStyle: { color: '#c9cdd8', width: 1 } },
       axisTick: { show: false },
       axisLabel: { color: '#7a7f8e', fontSize: 10, interval: 1, rotate: 0 },
       splitLine: { show: false }
@@ -315,7 +318,9 @@ function buildHourOption(values, seriesName) {
       axisTick: { show: false },
       axisLabel: { color: '#7a7f8e', fontSize: 10 },
       splitLine: { show: false },
-      scale: true
+      min: (v) => v.min,
+      max: (v) => v.max,
+      splitNumber: 5
     },
     series: [{
       name: seriesName,
@@ -344,7 +349,6 @@ function buildHourOption(values, seriesName) {
 async function render() {
   let targetRows = [], topRows = [];
 
-  // 特定歌曲表格
   try {
     targetRows = await loadCSV('target_song.csv');
     const tbody = document.querySelector('#targetTable tbody');
@@ -368,7 +372,6 @@ async function render() {
       `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
   }
 
-  // 前十表格
   try {
     topRows = await loadCSV('rank_top10.csv');
     const tbody = document.querySelector('#top10Table tbody');
@@ -395,12 +398,11 @@ async function render() {
   renderTop10Chart(topRows);
 }
 
-// 特定歌曲：最近一天，按 1–24 时
 function renderTargetChart(rows) {
   const el = document.getElementById('targetChart');
   if (!el) return;
-
   const chart = echarts.init(el);
+
   const valid = rows.filter(r => r['时间'] && r['涨幅'] !== '' && !isNaN(Number(r['涨幅'])));
   if (!valid.length) {
     chart.setOption({ title: { text: '暂无涨幅数据', left: 'center', top: 'middle', textStyle: { color: '#7a7f8e', fontSize: 12 } } });
@@ -417,16 +419,14 @@ function renderTargetChart(rows) {
 
   const values = Array.from({ length: 24 }, (_, i) => hourMap.has(i + 1) ? hourMap.get(i + 1) : null);
   chart.setOption(buildHourOption(values, '涨幅'));
-
   window.addEventListener('resize', () => chart.resize());
 }
 
-// 前十：最近一天，按 1–24 时对前十涨幅求和
 function renderTop10Chart(rows) {
   const el = document.getElementById('top10Chart');
   if (!el) return;
-
   const chart = echarts.init(el);
+
   const byTime = new Map();
   rows.forEach(r => {
     const t = r['时间'];
@@ -461,7 +461,6 @@ function renderTop10Chart(rows) {
 
   const values = Array.from({ length: 24 }, (_, i) => hourMap.has(i + 1) ? hourMap.get(i + 1) : null);
   chart.setOption(buildHourOption(values, '前十涨幅合计'));
-
   window.addEventListener('resize', () => chart.resize());
 }
 
