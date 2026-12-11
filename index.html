@@ -194,6 +194,16 @@
   .chart-tooltip .tt-date { text-align: center; }
   .chart-tooltip .tt-song { text-align: left; }
 
+  /* 前十悬浮表格：两列间距加大 */
+  .chart-tooltip table.top10-table th.tt-song,
+  .chart-tooltip table.top10-table td.tt-song {
+    padding-right: 18px;
+  }
+  .chart-tooltip table.top10-table th.tt-val,
+  .chart-tooltip table.top10-table td.tt-val {
+    padding-left: 18px;
+  }
+
   @media (max-width: 860px) {
     body { padding: 1.2rem .8rem 2rem; }
     .grid, .charts { grid-template-columns: 1fr; gap: 1rem; }
@@ -317,7 +327,8 @@ function hourLabel(t) {
   return m ? `${m[1]}:00` : t;
 }
 
-const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => `${String(i + 1).padStart(2, '0')}:00`);
+// X 轴显示整数 1–24
+const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => String(i + 1));
 
 function recent7Dates(allDates) {
   return Array.from(new Set(allDates)).sort().slice(-7);
@@ -377,7 +388,7 @@ function buildTargetOption(seriesList, allValues) {
       borderColor: '#feb9ff33',
       padding: 8,
       formatter: (params) => {
-        const hour = params[0] ? params[0].axisValue : '';
+        const hour = params[0] ? `${String(params[0].axisValue).padStart(2, '0')}:00` : '';
         const rows = params
           .filter(p => p.value !== null && p.value !== undefined)
           .map(p => `<tr><td class="tt-date">${p.seriesName}</td><td class="tt-val">${p.value > 0 ? '+' : ''}${p.value}</td></tr>`)
@@ -409,7 +420,7 @@ function buildTop10Option(seriesList, allValues, today) {
       borderColor: '#feb9ff33',
       padding: 8,
       formatter: (params) => {
-        const hour = params[0] ? params[0].axisValue : '';
+        const hour = params[0] ? `${String(params[0].axisValue).padStart(2, '0')}:00` : '';
         const rows = params
           .filter(p => p.value !== null && p.value !== undefined)
           .sort((a, b) => b.value - a.value)
@@ -418,7 +429,7 @@ function buildTop10Option(seriesList, allValues, today) {
         if (!rows) return '';
         return `<div class="chart-tooltip">
           <div class="tt-title">${today.slice(5)} ${hour}</div>
-          <table>
+          <table class="top10-table">
             <tr><th class="tt-song">歌曲-歌手</th><th class="tt-val">涨幅</th></tr>
             ${rows}
           </table>
@@ -480,9 +491,7 @@ async function render() {
       `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
   }
 
-  // 最新数据时间：取两个 CSV 中最新的时间
   updateLatestTime(targetRows, topRows);
-
   renderTargetChart(targetRows);
   renderTop10Chart(topRows);
 }
@@ -493,11 +502,7 @@ function updateLatestTime(targetRows, topRows) {
     ...topRows.map(r => r['时间'])
   ].filter(Boolean).sort();
   const el = document.getElementById('latestTime');
-  if (all.length) {
-    el.textContent = `最新数据时间：${all[all.length - 1]}`;
-  } else {
-    el.textContent = '最新数据时间：—';
-  }
+  el.textContent = all.length ? `最新数据时间：${all[all.length - 1]}` : '最新数据时间：—';
 }
 
 // 特定歌曲：近 7 天 × 1–24 时，每天一条线
