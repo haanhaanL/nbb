@@ -130,16 +130,17 @@
     font-size: 1.2rem;
   }
 
-  /* 涨幅：正数品红，空/0 浅灰 */
-  .growth-pos { color: var(--c2); font-weight: 600; }
-  .growth-zero { color: #c4c8d4; font-weight: 500; }
-  .empty { color: #c4c8d4; }
-
-  /* 排名变化：涨粉、跌绿、NEW 绿 */
+  /* 排名变化 */
+  .rank-change { margin-left: 4px; font-size: .78rem; }
   .rank-up { color: var(--c2); font-weight: 600; }
   .rank-down { color: #0a9c63; font-weight: 600; }
   .rank-new { color: #0a9c63; font-weight: 600; }
   .rank-flat { color: #c4c8d4; }
+
+  /* 涨幅：正数品红，空/0 浅灰 */
+  .growth-pos { color: var(--c2); font-weight: 600; }
+  .growth-zero { color: #c4c8d4; font-weight: 500; }
+  .empty { color: #c4c8d4; }
 
   .no-data { color: var(--muted); font-size: .88rem; }
 
@@ -235,10 +236,10 @@
     <div style="overflow-x:auto;">
       <table id="targetTable">
         <thead>
-          <tr><th>时间</th><th>排名</th><th>排名变化</th><th>Power</th><th>涨幅</th></tr>
+          <tr><th>时间</th><th>排名</th><th>Power</th><th>涨幅</th></tr>
         </thead>
         <tbody>
-          <tr><td colspan="5" class="no-data">加载中…</td></tr>
+          <tr><td colspan="4" class="no-data">加载中…</td></tr>
         </tbody>
       </table>
     </div>
@@ -249,10 +250,10 @@
     <div style="overflow-x:auto;">
       <table id="top10Table">
         <thead>
-          <tr><th>排名</th><th>排名变化</th><th>歌名 - 歌手</th><th>Power</th><th>涨幅</th></tr>
+          <tr><th>排名</th><th>歌名 - 歌手</th><th>Power</th><th>涨幅</th></tr>
         </thead>
         <tbody>
-          <tr><td colspan="5" class="no-data">加载中…</td></tr>
+          <tr><td colspan="4" class="no-data">加载中…</td></tr>
         </tbody>
       </table>
     </div>
@@ -321,10 +322,13 @@ function fmtRankChange(diff, isNew) {
   return '<span class="rank-flat">—</span>';
 }
 
-function rankCell(rank) {
+// 排名单元格：排名 + 涨跌
+function rankWithChange(rank, changeHtml) {
   const n = Number(rank);
   const cls = n >= 1 && n <= 3 ? 'rank top' : 'rank';
-  return `<td class="${cls}">${rank || ''}</td>`;
+  const change = changeHtml && changeHtml !== '<span class="rank-flat">—</span>'
+    ? `<span class="rank-change">${changeHtml}</span>` : '';
+  return `<td class="${cls}">${rank || ''}${change}</td>`;
 }
 
 async function loadCSV(path) {
@@ -365,7 +369,6 @@ function buildYAxis(values) {
   let min = Math.min(...nums);
   let max = Math.max(...nums);
   if (min === max) { min -= 100; max += 100; }
-  // step 向上取整到 100 的倍数
   let step = Math.ceil((max - min) / 4 / 100) * 100;
   if (step < 100) step = 100;
   min = Math.floor(min / step) * step;
@@ -465,7 +468,7 @@ async function render() {
     targetRows = await loadCSV('target_song.csv');
     const tbody = document.querySelector('#targetTable tbody');
     if (!targetRows.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="no-data">暂无数据</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" class="no-data">暂无数据</td></tr>';
     } else {
       const lastName = targetRows[targetRows.length - 1]['歌曲名'];
       if (lastName && lastName !== '未查询到') {
@@ -473,12 +476,11 @@ async function render() {
         document.getElementById('targetChartTitle').textContent = `${lastName} · 近 7 天每小时涨幅`;
       }
       const recent = targetRows.slice(-10);
-      // 按时间倒序展示，排名变化与“上一条”比较
       const display = recent.slice().reverse();
       tbody.innerHTML = display.map((r, i) => {
         const origIdx = recent.length - 1 - i;
         const prev = origIdx > 0 ? recent[origIdx - 1] : null;
-        let changeHtml = '<span class="rank-flat">—</span>';
+        let changeHtml = '';
         if (prev && r['排名'] && prev['排名']) {
           const diff = Number(prev['排名']) - Number(r['排名']);
           changeHtml = fmtRankChange(diff, false);
@@ -486,8 +488,7 @@ async function render() {
         return `
         <tr>
           <td>${hourLabel(r['时间'] || '')}</td>
-          ${rankCell(r['排名'])}
-          <td>${changeHtml}</td>
+          ${rankWithChange(r['排名'], changeHtml)}
           <td>${r['Power指数'] || ''}</td>
           <td>${fmtGrowth(r['涨幅'])}</td>
         </tr>`;
@@ -495,7 +496,7 @@ async function render() {
     }
   } catch (e) {
     document.querySelector('#targetTable tbody').innerHTML =
-      `<tr><td colspan="5" class="no-data">${e.message}</td></tr>`;
+      `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
   }
 
   // ===== 前十表格 =====
@@ -503,7 +504,7 @@ async function render() {
     topRows = await loadCSV('rank_top10.csv');
     const tbody = document.querySelector('#top10Table tbody');
     if (!topRows.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="no-data">暂无数据</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" class="no-data">暂无数据</td></tr>';
     } else {
       const times = Array.from(new Set(topRows.map(r => r['时间']))).sort();
       const lastTime = times[times.length - 1];
@@ -518,7 +519,7 @@ async function render() {
       }
       tbody.innerHTML = latest.map(r => {
         const mid = r['songID'];
-        let changeHtml = '<span class="rank-flat">—</span>';
+        let changeHtml = '';
         if (prevMap.has(mid)) {
           const diff = prevMap.get(mid) - Number(r['排名']);
           changeHtml = fmtRankChange(diff, false);
@@ -527,8 +528,7 @@ async function render() {
         }
         return `
         <tr>
-          ${rankCell(r['排名'])}
-          <td>${changeHtml}</td>
+          ${rankWithChange(r['排名'], changeHtml)}
           <td>${r['歌曲名'] || ''} - ${r['歌手'] || ''}</td>
           <td>${r['Power指数'] || ''}</td>
           <td>${fmtGrowth(r['涨幅'])}</td>
@@ -537,7 +537,7 @@ async function render() {
     }
   } catch (e) {
     document.querySelector('#top10Table tbody').innerHTML =
-      `<tr><td colspan="5" class="no-data">${e.message}</td></tr>`;
+      `<tr><td colspan="4" class="no-data">${e.message}</td></tr>`;
   }
 
   updateLatestTime(targetRows, topRows);
