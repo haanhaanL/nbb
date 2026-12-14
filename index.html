@@ -338,16 +338,16 @@ function fmtGrowth(v) {
 
 function fmtRankChange(diff, isNew) {
   if (isNew) return '<span class="rank-new">(NEW)</span>';
-  if (diff === null || diff === undefined || isNaN(diff)) return '<span class="rank-flat">(-)</span>';
+  if (diff === null || diff === undefined || isNaN(diff)) return '<span class="rank-flat">( - )</span>';
   if (diff > 0) return `<span class="rank-up">(↑${diff})</span>`;
   if (diff < 0) return `<span class="rank-down">(↓${Math.abs(diff)})</span>`;
-  return '<span class="rank-flat">(-)</span>';
+  return '<span class="rank-flat">( - )</span>';
 }
 
 function rankWithChange(rank, changeHtml) {
   const n = Number(rank);
   const cls = n >= 1 && n <= 3 ? 'rank top' : 'rank';
-  const change = changeHtml || '<span class="rank-flat">(-)</span>';
+  const change = changeHtml || '<span class="rank-flat">( - )</span>';
   return `<td class="${cls}">
     <div class="rank-cell">
       <span class="rank-num">${rank || ''}</span>
