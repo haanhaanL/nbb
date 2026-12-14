@@ -122,11 +122,14 @@
   tbody tr { transition: background .15s; }
   tbody tr:hover { background: #f6fbf8; }
 
+  /* 排名列：整体居中，内部左右分布 */
   td.rank {
-    text-align: left;
+    text-align: center;
     font-weight: 800;
     font-size: 1.05rem;
     color: var(--text);
+    padding-left: 12px;
+    padding-right: 12px;
   }
 
   td.rank.top {
@@ -134,7 +137,23 @@
     font-size: 1.2rem;
   }
 
-  .rank-change { margin-left: 2px; font-size: .78rem; font-weight: 400; }
+  .rank-cell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 64px;
+  }
+
+  .rank-num { text-align: left; }
+
+  .rank-change {
+    text-align: right;
+    font-size: .78rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
   .rank-up { color: var(--c2); }
   .rank-down { color: #0a9c63; }
   .rank-new { color: #0a9c63; }
@@ -319,17 +338,22 @@ function fmtGrowth(v) {
 
 function fmtRankChange(diff, isNew) {
   if (isNew) return '<span class="rank-new">(NEW)</span>';
-  if (diff === null || diff === undefined || isNaN(diff)) return '<span class="rank-flat">(—)</span>';
+  if (diff === null || diff === undefined || isNaN(diff)) return '<span class="rank-flat">-</span>';
   if (diff > 0) return `<span class="rank-up">(↑${diff})</span>`;
   if (diff < 0) return `<span class="rank-down">(↓${Math.abs(diff)})</span>`;
-  return '<span class="rank-flat">(—)</span>';
+  return '<span class="rank-flat">-</span>';
 }
 
 function rankWithChange(rank, changeHtml) {
   const n = Number(rank);
   const cls = n >= 1 && n <= 3 ? 'rank top' : 'rank';
-  const change = changeHtml ? `<span class="rank-change">${changeHtml}</span>` : '';
-  return `<td class="${cls}">${rank || ''}${change}</td>`;
+  const change = changeHtml || '<span class="rank-flat">-</span>';
+  return `<td class="${cls}">
+    <div class="rank-cell">
+      <span class="rank-num">${rank || ''}</span>
+      <span class="rank-change">${change}</span>
+    </div>
+  </td>`;
 }
 
 async function loadCSV(path) {
