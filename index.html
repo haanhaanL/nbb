@@ -190,8 +190,11 @@
     font-weight: 400;
     border-bottom: 1px solid #feb9ff33;
   }
+  .chart-tooltip th.tt-date,
+  .chart-tooltip th.tt-song,
+  .chart-tooltip th.tt-val { color: #9aa0ae; }
   .chart-tooltip .tt-val { color: var(--c2); font-weight: 600; text-align: right; }
-  .chart-tooltip .tt-date { text-align: center; }
+  .chart-tooltip .tt-date { text-align: left; }
   .chart-tooltip .tt-song { text-align: left; }
 
   /* 前十悬浮表格：两列间距加大 */
@@ -327,14 +330,13 @@ function hourLabel(t) {
   return m ? `${m[1]}:00` : t;
 }
 
-// X 轴显示整数 1–24
 const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => String(i + 1));
 
 function recent7Dates(allDates) {
   return Array.from(new Set(allDates)).sort().slice(-7);
 }
 
-// Y 轴：5 段、整数、等距
+// Y 轴：5 段、整数、等距，不出现负数
 function buildYAxis(values) {
   const nums = values.filter(v => v !== null && v !== undefined && !isNaN(v));
   if (!nums.length) {
@@ -353,6 +355,7 @@ function buildYAxis(values) {
   let step = Math.ceil((max - min) / 4);
   step = Math.max(1, Math.round(step));
   min = Math.floor(min / step) * step;
+  if (min < 0) min = 0;
   max = min + step * 4;
   if (max < Math.max(...nums)) max = min + step * 5;
   return {
@@ -541,7 +544,7 @@ function renderTargetChart(rows) {
       name: d.slice(5),
       type: 'line',
       data: values,
-      smooth: true,
+      smooth: false,
       connectNulls: true,
       symbol: 'circle',
       symbolSize: isToday ? 5 : 4,
@@ -630,7 +633,7 @@ function renderTop10Chart(rows) {
       name: `${info.name} - ${info.singer}`,
       type: 'line',
       data: values,
-      smooth: true,
+      smooth: false,
       connectNulls: true,
       symbol: 'circle',
       symbolSize: 4,
